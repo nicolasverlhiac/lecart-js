@@ -1,6 +1,7 @@
 import { getConfig } from '../core';
 import { clearCart } from '../core/cart';
 import { t } from '../i18n';
+import { isDeliveryEnabled, isDeliveryReady, getDeliveryCheckoutData } from '../delivery';
 
 interface CheckoutItem {
   stripePriceId: string;
@@ -14,6 +15,12 @@ interface CheckoutData {
 export async function createCheckoutSession(data: CheckoutData): Promise<void> {
   const config = getConfig();
   const { lecartApiKey, checkoutEndpoint } = config;
+
+  // Point relais exigé mais non choisi : pas de session Stripe
+  if (isDeliveryEnabled() && !isDeliveryReady()) {
+    showError(t('delivery.pickupPointRequired'));
+    return;
+  }
 
   try {
     // Afficher l'overlay de chargement
@@ -52,6 +59,14 @@ export async function createCheckoutSession(data: CheckoutData): Promise<void> {
       requestBody.shipping_options = config.shippingOptions.map(rateId => ({
         shipping_rate: rateId
       }));
+    }
+
+    // Mode de livraison choisi dans le panier : seul son tarif est proposé,
+    // et le point relais part dans les metadata de la session
+    const delivery = getDeliveryCheckoutData();
+    if (delivery) {
+      requestBody.shipping_options = [{ shipping_rate: delivery.shippingRate }];
+      requestBody.metadata = { ...delivery.metadata, cart_id: cartId };
     }
 
     // Appel à l'API de checkout

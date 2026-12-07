@@ -3,6 +3,8 @@ import { initStorage } from '../storage/local-storage';
 import { initUI } from '../ui/cart-ui';
 import { initTranslations } from '../i18n';
 import { initCart } from './cart';
+import { initDelivery } from '../delivery';
+import { DeliveryMethod } from '../delivery/types';
 
 export interface LeCartConfig {
   lecartApiKey: string;
@@ -22,6 +24,7 @@ export interface LeCartConfig {
   shippingCountries?: string[]; // Pays autorisés pour la livraison (ISO 3166-1 alpha-2)
   collectPhoneNumber?: boolean; // Collecter le numéro de téléphone lors du checkout
   shippingOptions?: string[]; // IDs des Stripe Shipping Rates (ex: ['shr_xxxxx', 'shr_yyyyy'])
+  deliveryMethods?: DeliveryMethod[]; // Modes de livraison choisis dans le panier (prime sur shippingOptions)
 }
 
 const DEFAULT_CONFIG: Partial<LeCartConfig> = {
@@ -61,7 +64,12 @@ export function init(userConfig: Partial<LeCartConfig>): void {
     throw new Error('LeCart: checkoutEndpoint is required');
   }
 
+  if (config.deliveryMethods && config.deliveryMethods.length > 0 && config.shippingOptions && config.shippingOptions.length > 0) {
+    console.warn('LeCart: deliveryMethods is set, shippingOptions will be ignored');
+  }
+
   // Initialisation des modules
+  initDelivery(config);
   initTranslations(config);
   initStorage(config);
   initCart();

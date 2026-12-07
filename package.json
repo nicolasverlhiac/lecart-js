@@ -23,6 +23,7 @@
         "build": "rollup -c",
         "test": "jest",
         "test:coverage": "jest --coverage",
+        "demo": "node examples/demo-server.mjs",
         "lint": "eslint src/**/*.ts",
         "release": "./scripts/release.sh",
         "release:patch": "./scripts/release.sh patch",

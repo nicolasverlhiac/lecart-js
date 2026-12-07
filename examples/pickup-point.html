@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LeCart : livraison en point relais</title>
+  <script src="../dist/lecart.js"></script>
+  <style>
+    body { font-family: sans-serif; max-width: 1000px; margin: 0 auto; padding: 20px; }
+    .product { border: 1px solid #eee; padding: 20px; margin: 20px 0; border-radius: 5px; }
+    button { padding: 10px 15px; background: #3490dc; color: white; border: none; border-radius: 4px; cursor: pointer; }
+    .cart-btn { position: fixed; top: 20px; right: 20px; }
+    .note { background: #fff8e1; border: 1px solid #ffe082; padding: 12px 15px; border-radius: 5px; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <h1>Livraison en point relais</h1>
+  <p class="note">
+    Démonstration locale : le checkout est simulé par <code>examples/demo-server.mjs</code>, aucune
+    session Stripe n'est créée. Le widget Mondial Relay utilise le code client de test
+    <code>BDTEST</code> (un avertissement s'affiche dans le widget).
+  </p>
+
+  <button class="cart-btn" data-lecart-open>Panier</button>
+
+  <div class="product">
+    <h2>Illustration A4</h2>
+    <p><strong>25,00 €</strong></p>
+    <button
+      data-lecart-add
+      data-stripe-price-id="price_demo_illustration"
+      data-product-name="Illustration A4"
+      data-product-price="25.00">
+      Ajouter au panier
+    </button>
+  </div>
+
+  <div class="product">
+    <h2>Lot de cartes postales</h2>
+    <p><strong>12,00 €</strong></p>
+    <button
+      data-lecart-add
+      data-stripe-price-id="price_demo_postcards"
+      data-product-name="Lot de cartes postales"
+      data-product-price="12.00">
+      Ajouter au panier
+    </button>
+  </div>
+
+  <script>
+    // ?single=1 : un seul mode (cas d'une boutique en point relais uniquement)
+    var single = new URLSearchParams(location.search).get('single') === '1';
+
+    var mondialRelay = {
+      id: 'mondial-relay',
+      label: 'Point relais Mondial Relay',
+      description: '3 à 5 jours ouvrés',
+      price: 4.90,
+      shippingRate: 'shr_demo_mondial_relay',
+      pickupPoint: {
+        provider: 'mondial-relay',
+        brand: 'BDTEST', // code client de test Mondial Relay
+        countries: ['FR', 'MC', 'AD']
+      }
+    };
+
+    var colissimo = {
+      id: 'colissimo-domicile',
+      label: 'Colissimo à domicile',
+      description: '2 à 3 jours ouvrés',
+      price: 7.50,
+      shippingRate: 'shr_demo_colissimo'
+    };
+
+    document.addEventListener('DOMContentLoaded', function () {
+      LeCart.init({
+        lecartApiKey: 'lecart_demo_key',
+        checkoutEndpoint: '/create-checkout',
+        cssPath: '../dist/lecart.css', // CSS local (le défaut charge la version publiée)
+        currency: 'EUR',
+        language: 'fr',
+        detectBrowserLanguage: false,
+        collectShippingAddress: true,
+        shippingCountries: ['FR', 'MC', 'AD'],
+        collectPhoneNumber: true,
+        deliveryMethods: single ? [mondialRelay] : [mondialRelay, colissimo]
+      });
+      LeCart.checkPaymentSuccess();
+    });
+  </script>
+</body>
+</html>

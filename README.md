@@ -193,6 +193,7 @@ Visit [app.getlecart.com](https://app.getlecart.com) and create a project to get
 | `shippingCountries` | `string[]` | `['US', 'CA', 'GB', ...]` | Allowed countries for shipping (ISO 3166-1 alpha-2) |
 | `collectPhoneNumber` | `boolean` | `false` | Collect phone number at checkout |
 | `shippingOptions` | `string[]` | | Stripe Shipping Rate IDs (e.g., `['shr_xxx']`) |
+| `deliveryMethods` | `DeliveryMethod[]` | | Delivery methods chosen in the cart, with optional pickup point selection (see below). Takes precedence over `shippingOptions` |
 
 **Cloud Service (Recommended):**
 ```js
@@ -279,6 +280,78 @@ LeCart.init({
   shippingOptions: ['shr_xxxxx', 'shr_yyyyy']  // Your Stripe Shipping Rate IDs
 });
 ```
+
+### Delivery Methods and Pickup Points
+
+Stripe Checkout cannot ask the customer for a pickup point. With `deliveryMethods`, the customer chooses the delivery method in the cart and, when the method requires it, a pickup point (Mondial Relay or your own selector) before being sent to Stripe. The option is opt-in: without it, nothing changes.
+
+```js
+LeCart.init({
+  lecartApiKey: 'lecart_xxxxx',
+  checkoutEndpoint: 'https://api.getlecart.com/create-checkout',
+  collectShippingAddress: true, // the carrier still needs the customer's address for the label
+  collectPhoneNumber: true,
+  deliveryMethods: [
+    {
+      id: 'mondial-relay',
+      label: 'Point relais Mondial Relay',
+      description: '3 à 5 jours ouvrés',
+      price: 4.90,                       // display only, Stripe charges the rate below
+      shippingRate: 'shr_xxxxx',         // Stripe Shipping Rate sent to Checkout for this method
+      pickupPoint: {
+        provider: 'mondial-relay',
+        brand: 'XXXXXXXX',               // your Mondial Relay customer code ('BDTEST' for tests)
+        countries: ['FR'],               // countries offered in the search (default ['FR'])
+        deliveryMode: '24R'              // optional, ColLivMod: '24R' (default), '24L'...
+      }
+    },
+    {
+      id: 'home',
+      label: 'Colissimo à domicile',
+      price: 7.50,
+      shippingRate: 'shr_yyyyy'
+    }
+  ]
+});
+```
+
+| `DeliveryMethod` field | Type | Description |
+|--------|------|-------------|
+| `id` | `string` | **Required**. Internal identifier, sent in the Stripe metadata |
+| `label` | `string` | **Required**. Label shown in the cart |
+| `shippingRate` | `string` | **Required**. Stripe Shipping Rate ID (`shr_...`) |
+| `description` | `string` | Delivery time or details |
+| `price` | `number` | Price shown in the cart (`0` shows "Free") |
+| `pickupPoint` | `object` | When set, the customer must choose a pickup point before checkout |
+
+How it works:
+
+- The method list is hidden when there is only one method. Checkout stays blocked until a pickup point is confirmed.
+- The Mondial Relay selector is the official [Parcel Shop Picker widget](https://widget.mondialrelay.com/). jQuery 3.7.1, Leaflet 1.9.4 and the widget are loaded only when the customer opens the selector (an existing `window.jQuery` is reused). Override their URLs with `pickupPoint.scripts` (`jquery`, `leafletJs`, `leafletCss`, `widget`) to self-host them. If your site uses a Content Security Policy, allow `code.jquery.com`, `unpkg.com` and `widget.mondialrelay.com`.
+- `BDTEST` is Mondial Relay's demonstration code and displays a warning in the widget: use your own customer code in production.
+- The choice is saved in `localStorage` (key `lecart-delivery`) for the cart lifetime.
+- Only the selected method's rate is sent as `shipping_options`, and the pickup point is added to the request `metadata` as flat strings: `delivery_method`, `pickup_point_carrier`, `pickup_point_id`, `pickup_point_country`, `pickup_point_name`, `pickup_point_address` (values are cut to 500 characters, the Stripe limit).
+
+To plug another carrier, pass an object as `provider`:
+
+```js
+pickupPoint: {
+  countries: ['FR'],
+  provider: {
+    carrier: 'My carrier',
+    mount(container, { countries, country, postalCode, language, onSelect }) {
+      // Render your selector in `container`, then call
+      // onSelect({ id, name, address1, address2, postalCode, city, country, carrier })
+      // or onSelect(null) when the customer deselects the point.
+    },
+    onVisible(container) {} // optional, called each time the selector is shown again
+  }
+}
+```
+
+Texts are translatable under the `delivery` key of `translations` (`title`, `choosePickupPoint`, `changePickupPoint`, `pickupPointRequired`, `pickerTitle`, `confirmPickupPoint`...).
+
+A local demo is available: `npm run build && npm run demo`, then open http://localhost:8787/examples/pickup-point.html (checkout is simulated, no Stripe session is created).
 
 ---
 

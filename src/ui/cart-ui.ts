@@ -2,6 +2,9 @@ import { LeCartConfig } from '../core';
 import { CartItem, getItems, getCartTotal, getCartCount, updateItemQuantity, removeItem } from '../core/cart';
 import { t } from '../i18n';
 import { createCheckoutSession } from '../api/stripe';
+import { formatCurrency } from '../utils/format';
+import { isDeliveryReady } from '../delivery';
+import { initDeliveryUI, renderDeliverySection, handleDeliveryNotReady, closePickupPicker } from './delivery-ui';
 
 let cartElement: HTMLElement | null = null;
 let isInitialized = false;
@@ -14,6 +17,7 @@ export function initUI(configObj: LeCartConfig): void {
   loadStylesheet();
 
   createCartElements();
+  if (cartElement) initDeliveryUI(cartElement, config, updateCartDisplay);
   updateCartBadges(); // Initialiser les bulles de quantité
   isInitialized = true;
 }
@@ -41,6 +45,7 @@ export function openCart(): void {
 export function closeCart(): void {
   if (!isInitialized || !cartElement) return;
 
+  closePickupPicker();
   cartElement.classList.remove('lecart-open');
   isOpen = false;
 }
@@ -72,6 +77,9 @@ export function updateCartDisplay(): void {
   if (footerElement) {
     footerElement.style.display = 'block';
   }
+
+  // Section livraison (seulement si l'option deliveryMethods est renseignée)
+  renderDeliverySection();
 
   const subtotalElement = cartElement.querySelector('.lecart-subtotal-value');
   if (subtotalElement) {
@@ -186,16 +194,15 @@ function createCartElements(): void {
   }
 }
 
-function formatCurrency(amount: number, currency: string): string {
-  return new Intl.NumberFormat(undefined, {
-    style: 'currency',
-    currency
-  }).format(amount);
-}
-
 function initiateCheckout(): void {
   const items = getItems();
   if (items.length === 0) return;
+
+  // Mode de livraison incomplet (point relais non choisi) : on reste dans le panier
+  if (!isDeliveryReady()) {
+    handleDeliveryNotReady();
+    return;
+  }
 
   createCheckoutSession({
     items: items.map(item => ({

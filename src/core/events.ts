@@ -1,18 +1,29 @@
 import { addItem } from './cart';
 import { openCart, updateCartBadges } from '../ui/cart-ui';
-import { getConfig } from './index';
+import { getConfig } from './config';
+import { t } from '../i18n';
+
+// Contenu d'origine des boutons pendant le retour visuel « ✓ Ajouté »
+const feedback = new WeakMap<Element, { html: string; timer: ReturnType<typeof setTimeout> }>();
+
+// Prix lu dans data-product-price : « 29.99 » ou « 29,99 », positif ou nul
+export function parsePrice(value: string): number | null {
+  const price = Number(value.trim().replace(',', '.'));
+  return value.trim() !== '' && Number.isFinite(price) && price >= 0 ? price : null;
+}
 
 export function setupEventListeners(): void {
   // Écouter les clics sur les boutons d'ajout au panier
   document.addEventListener('click', (event) => {
     const target = event.target as HTMLElement;
-    
+    if (!target || typeof target.closest !== 'function') return;
+
     // Trouver l'élément parent avec data-lecart-add (pour gérer les clics sur les enfants d'un bouton)
     const addButton = target.closest('[data-lecart-add]');
-    
+
     if (addButton) {
       event.preventDefault();
-      
+
       // Extraire les données du produit depuis les attributs data-*
       const stripePriceId = addButton.getAttribute('data-stripe-price-id');
       const name = addButton.getAttribute('data-product-name');
@@ -26,8 +37,11 @@ export function setupEventListeners(): void {
         return;
       }
 
-      // Convertir le prix en nombre
-      const price = parseFloat(priceAttr);
+      const price = parsePrice(priceAttr);
+      if (price === null) {
+        console.error(`LeCart: Invalid data-product-price "${priceAttr}" (expected a number such as 29.99)`);
+        return;
+      }
 
       // Ajouter l'article au panier
       addItem({
@@ -47,10 +61,11 @@ export function setupEventListeners(): void {
         openCart();
       }
 
-      // Notification visuelle (optionnel)
-      showAddedToCartFeedback(addButton);
+      if (config.showAddedFeedback !== false) {
+        showAddedToCartFeedback(addButton);
+      }
     }
-    
+
     // Gérer les boutons d'ouverture du panier
     const openCartButton = target.closest('[data-lecart-open]');
     if (openCartButton) {
@@ -60,14 +75,20 @@ export function setupEventListeners(): void {
   });
 }
 
-// Feedback visuel lors de l'ajout au panier
+// Retour visuel sur le bouton : son contenu d'origine (icônes comprises) est rendu après une seconde,
+// y compris après plusieurs clics rapprochés
 function showAddedToCartFeedback(button: Element): void {
-  // Animation simple ou notification
-  const originalText = button.textContent;
-  button.textContent = '✓ Added';
-  
-  // Retour au texte original après 1 seconde
-  setTimeout(() => {
-    button.textContent = originalText;
+  const previous = feedback.get(button);
+  if (previous) clearTimeout(previous.timer);
+  const html = previous ? previous.html : button.innerHTML;
+
+  button.textContent = t('cart.added');
+  button.classList.add('lecart-added');
+
+  const timer = setTimeout(() => {
+    button.innerHTML = html;
+    button.classList.remove('lecart-added');
+    feedback.delete(button);
   }, 1000);
+  feedback.set(button, { html, timer });
 }

@@ -32,24 +32,35 @@ export interface PickupPointProvider {
   onVisible?(container: HTMLElement): void;
 }
 
-export interface MondialRelayPickupConfig {
+// Que faire si le sélecteur ne se charge pas :
+// 'none' (défaut) bloque le paiement, 'contact' laisse payer avec un point « à choisir avec le vendeur »
+export type PickupFallback = 'none' | 'contact';
+
+// URL d'un script ou d'une feuille de style, avec son empreinte SRI facultative
+export type ResourceSource = string | { src: string; integrity?: string };
+
+interface PickupConfigBase {
+  countries?: string[]; // Pays proposés dans la recherche (défaut : ['FR'])
+  fallback?: PickupFallback;
+  loadTimeout?: number; // Délai maximal de chargement du sélecteur, en millisecondes (défaut : 20000)
+}
+
+export interface MondialRelayPickupConfig extends PickupConfigBase {
   provider: 'mondial-relay';
   brand: string; // Code client (enseigne) Mondial Relay, 'BDTEST' pour les essais
-  countries?: string[]; // Pays proposés dans la recherche (défaut : ['FR'])
   deliveryMode?: string; // ColLivMod : '24R' (relais L, défaut), '24L' (XL)...
   resultsCount?: number; // Nombre de points renvoyés (défaut du widget : 7)
   // URLs des scripts, pour les héberger soi-même si besoin
   scripts?: {
-    jquery?: string;
-    leafletJs?: string;
-    leafletCss?: string;
-    widget?: string;
+    jquery?: ResourceSource;
+    leafletJs?: ResourceSource;
+    leafletCss?: ResourceSource;
+    widget?: ResourceSource;
   };
 }
 
-export interface CustomPickupConfig {
+export interface CustomPickupConfig extends PickupConfigBase {
   provider: PickupPointProvider;
-  countries?: string[];
 }
 
 export type PickupPointConfig = MondialRelayPickupConfig | CustomPickupConfig;

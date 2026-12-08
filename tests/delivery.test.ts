@@ -412,22 +412,28 @@ describe('Mondial Relay provider', () => {
     jq.noConflict = noConflict;
 
     (loadScript as jest.Mock).mockImplementation((url: string) => {
-      if (url === MONDIAL_RELAY_SCRIPTS.jquery) (window as any).jQuery = jq;
-      if (url === MONDIAL_RELAY_SCRIPTS.widget) jq.fn.MR_ParcelShopPicker = picker;
+      if (url === MONDIAL_RELAY_SCRIPTS.jquery.src) (window as any).jQuery = jq;
+      if (url === MONDIAL_RELAY_SCRIPTS.widget.src) jq.fn.MR_ParcelShopPicker = picker;
       return Promise.resolve();
     });
 
     const provider = createMondialRelayProvider({
-      provider: 'mondial-relay', brand: 'BDTEST', scripts: { widget: MONDIAL_RELAY_SCRIPTS.widget },
+      provider: 'mondial-relay', brand: 'BDTEST', scripts: { widget: MONDIAL_RELAY_SCRIPTS.widget.src },
     });
     await provider.mount(document.createElement('div'), {
       countries: ['FR'], country: 'FR', language: 'fr', onSelect: jest.fn(),
     });
 
-    expect(loadScript).toHaveBeenCalledWith(MONDIAL_RELAY_SCRIPTS.jquery);
-    expect(loadScript).toHaveBeenCalledWith(MONDIAL_RELAY_SCRIPTS.leafletJs);
-    expect(loadScript).toHaveBeenCalledWith(MONDIAL_RELAY_SCRIPTS.widget);
-    expect(loadStylesheet).toHaveBeenCalledWith(MONDIAL_RELAY_SCRIPTS.leafletCss);
+    // Ressources par défaut chargées avec leur empreinte SRI, et le délai par défaut
+    expect(loadScript).toHaveBeenCalledWith(MONDIAL_RELAY_SCRIPTS.jquery.src,
+      { integrity: MONDIAL_RELAY_SCRIPTS.jquery.integrity, timeoutMs: 20000 });
+    expect(loadScript).toHaveBeenCalledWith(MONDIAL_RELAY_SCRIPTS.leafletJs.src,
+      { integrity: MONDIAL_RELAY_SCRIPTS.leafletJs.integrity, timeoutMs: 20000 });
+    expect(loadScript).toHaveBeenCalledWith(MONDIAL_RELAY_SCRIPTS.widget.src,
+      { integrity: undefined, timeoutMs: 20000 });
+    expect(loadStylesheet).toHaveBeenCalledWith(MONDIAL_RELAY_SCRIPTS.leafletCss.src,
+      { integrity: MONDIAL_RELAY_SCRIPTS.leafletCss.integrity });
+    expect(MONDIAL_RELAY_SCRIPTS.jquery.integrity).toMatch(/^sha384-/);
     expect(noConflict).toHaveBeenCalled();
     expect(picker).toHaveBeenCalled();
   });

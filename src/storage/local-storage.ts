@@ -1,8 +1,8 @@
-import { LeCartConfig } from '../core';
-import { CartItem } from '../core/cart';
+import type { LeCartConfig } from '../core/config';
+import type { CartItem } from '../core/cart';
 
 const STORAGE_KEY = 'lecart-data';
-let cartLifetime: number;
+let cartLifetime = 24;
 
 export function initStorage(config: LeCartConfig): void {
   cartLifetime = config.cartLifetime || 24; // Valeur par défaut: 24h
@@ -25,15 +25,15 @@ export function loadCart(): CartItem[] | null {
   try {
     const storedData = localStorage.getItem(STORAGE_KEY);
     if (!storedData) return null;
-    
+
     const cartData = JSON.parse(storedData);
-    
+
     // Vérifier l'expiration du panier
     if (cartData.expiry && cartData.expiry < Date.now()) {
       localStorage.removeItem(STORAGE_KEY);
       return null;
     }
-    
+
     return cartData.items || null;
   } catch (error) {
     console.error('LeCart: Failed to load cart from localStorage', error);
@@ -42,5 +42,9 @@ export function loadCart(): CartItem[] | null {
 }
 
 export function clearStorage(): void {
-  localStorage.removeItem(STORAGE_KEY);
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch (error) {
+    console.error('LeCart: Failed to clear cart from localStorage', error);
+  }
 }

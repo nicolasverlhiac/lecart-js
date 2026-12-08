@@ -13,11 +13,13 @@ jest.mock('../src/storage/local-storage', () => ({
 jest.mock('../src/i18n', () => ({
   t: jest.fn((key: string) => key),
   initTranslations: jest.fn(),
+  getCurrentLanguage: jest.fn(() => 'fr'),
 }));
 
 jest.mock('../src/api/stripe', () => ({
   createCheckoutSession: jest.fn(),
   checkPaymentSuccess: jest.fn(),
+  resetAfterPageRestore: jest.fn(),
 }));
 
 const point: PickupPoint = {
@@ -199,10 +201,15 @@ describe('Delivery UI', () => {
     const { ui } = setup([relay]);
 
     $('.lecart-pickup-choose')!.click();
-    expect($('.lecart-pickup-status')!.textContent).toBe('delivery.loading');
+    expect($('.lecart-pickup-status-message')!.textContent).toBe('delivery.loading');
     await flush();
-    expect($('.lecart-pickup-status')!.textContent).toBe('delivery.loadError');
+    expect($('.lecart-pickup-status-message')!.textContent).toBe('delivery.loadError');
     expect($('.lecart-pickup-status')!.className).toContain('lecart-pickup-status-error');
+    expect($('.lecart-pickup-status')!.getAttribute('role')).toBe('alert');
+    // Sans option fallback, seul « Réessayer » est proposé
+    expect($('.lecart-pickup-retry')).not.toBeNull();
+    expect($('.lecart-pickup-fallback')).toBeNull();
+    expect(document.activeElement).toBe($('.lecart-pickup-retry'));
 
     // Fermer le panier ferme aussi le sélecteur
     ui.closeCart();
@@ -225,7 +232,7 @@ describe('Delivery UI', () => {
     $('.lecart-pickup-choose')!.click();
     ($('.lecart-pickup-close') as HTMLElement).click();
     $('.lecart-pickup-choose')!.click();
-    expect($('.lecart-pickup-status')!.textContent).toBe('delivery.loading');
+    expect($('.lecart-pickup-status-message')!.textContent).toBe('delivery.loading');
     await flush();
     resolveMount();
     await flush();
@@ -238,5 +245,117 @@ describe('Delivery UI', () => {
     setup([home], { shippingOptions: ['shr_old'] });
     expect(warnSpy).toHaveBeenCalledWith('LeCart: deliveryMethods is set, shippingOptions will be ignored');
     warnSpy.mockRestore();
+  });
+  test('fallback: after a load error the buyer can continue without a pickup point', async () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const events: CustomEvent[] = [];
+    const listener = (event: Event) => events.push(event as CustomEvent);
+    document.addEventListener('lecart:pickup-point-error', listener);
+    mountImpl = () => Promise.reject(new Error('network'));
+    const withFallback: DeliveryMethod = { ...relay, pickupPoint: { provider, countries: ['FR'], fallback: 'contact' } };
+    const { createCheckoutSession } = setup([withFallback]);
+
+    $('.lecart-pickup-choose')!.click();
+    await flush();
+    expect(events).toHaveLength(1);
+    expect(events[0].detail).toEqual({ method: 'relay', carrier: 'Test', message: 'network' });
+    expect($('.lecart-pickup-fallback')!.textContent).toBe('delivery.continueWithoutPickupPoint');
+
+    $('.lecart-pickup-fallback')!.click();
+    expect($('.lecart-pickup-layer')!.hidden).toBe(true);
+    expect($('.lecart-pickup-point-fallback .lecart-pickup-point-name')!.textContent).toBe('delivery.fallbackName');
+    expect($('.lecart-checkout-btn')!.getAttribute('aria-disabled')).toBeNull();
+
+    const delivery = require('../src/delivery');
+    expect(delivery.getDeliveryCheckoutData()).toEqual({
+      shippingRate: 'shr_relay',
+      metadata: {
+        delivery_method: 'relay',
+        pickup_point_status: 'to_confirm',
+        pickup_point_carrier: 'Test',
+        pickup_point_name: 'delivery.fallbackName',
+      },
+    });
+
+    $('.lecart-checkout-btn')!.click();
+    expect(createCheckoutSession).toHaveBeenCalledTimes(1);
+
+    // Le sélecteur fonctionne de nouveau : un vrai point remplace le repli
+    mountImpl = (_container, ctx) => { mountContext = ctx; };
+    $('.lecart-pickup-point-fallback')!.parentElement!.querySelector<HTMLElement>('.lecart-pickup-change')!.click();
+    await flush();
+    mountContext!.onSelect(point);
+    ($('.lecart-pickup-confirm') as HTMLButtonElement).click();
+    expect(delivery.isPickupFallbackActive()).toBe(false);
+    expect(delivery.getDeliveryCheckoutData().metadata.pickup_point_id).toBe('031814');
+
+    document.removeEventListener('lecart:pickup-point-error', listener);
+    errorSpy.mockRestore();
+  });
+
+  test('times out a selector that never loads and ignores a late answer', async () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const events: CustomEvent[] = [];
+    const listener = (event: Event) => events.push(event as CustomEvent);
+    document.addEventListener('lecart:pickup-point-error', listener);
+    let resolveMount: () => void = () => {};
+    let mountedInto: HTMLElement | null = null;
+    mountImpl = (container) => {
+      mountedInto = container;
+      return new Promise<void>(resolve => { resolveMount = resolve; });
+    };
+    setup([{ ...relay, pickupPoint: { provider, countries: ['FR'], loadTimeout: 20 } }]);
+
+    $('.lecart-pickup-choose')!.click();
+    await new Promise(resolve => setTimeout(resolve, 40));
+    expect($('.lecart-pickup-status-message')!.textContent).toBe('delivery.loadError');
+    expect(events[0].detail.message).toContain('did not load within 20 ms');
+    // Le conteneur du widget est remplacé : une réponse tardive écrit dans un élément détaché
+    expect(document.contains(mountedInto)).toBe(false);
+
+    resolveMount();
+    await flush();
+    expect($('.lecart-pickup-status-message')!.textContent).toBe('delivery.loadError');
+    expect(provider.onVisible).not.toHaveBeenCalled();
+
+    document.removeEventListener('lecart:pickup-point-error', listener);
+    errorSpy.mockRestore();
+  });
+
+  test('rejects an invalid fallback or timeout option', () => {
+    expect(() => setup([{ ...relay, pickupPoint: { provider, fallback: 'call' as any } }]))
+      .toThrow("fallback must be 'none' or 'contact'");
+    expect(() => setup([{ ...relay, pickupPoint: { provider, loadTimeout: -1 } }]))
+      .toThrow('loadTimeout must be a positive number');
+  });
+
+  test('the selector keeps focus inside and gives it back when closed', async () => {
+    setup([relay]);
+    const choose = $('.lecart-pickup-choose')!;
+    choose.focus();
+    choose.click();
+    await flush();
+    expect(document.activeElement).toBe($('.lecart-pickup-close'));
+
+    // Tab depuis le dernier contrôle actif revient au premier
+    mountContext!.onSelect(point);
+    ($('.lecart-pickup-confirm') as HTMLElement).focus();
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', cancelable: true });
+    document.dispatchEvent(tab);
+    expect(tab.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe($('.lecart-pickup-close'));
+
+    // Échap ferme le sélecteur seul et rend le focus au bouton d'origine
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect($('.lecart-pickup-layer')!.hidden).toBe(true);
+    expect(document.querySelector('.lecart-open')).not.toBeNull();
+    expect(document.activeElement).toBe(choose);
+  });
+
+  test('passes the current language to the provider', async () => {
+    setup([relay]);
+    $('.lecart-pickup-choose')!.click();
+    await flush();
+    expect(mountContext!.language).toBe('fr');
   });
 });

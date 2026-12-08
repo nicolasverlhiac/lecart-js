@@ -3,18 +3,49 @@
  * Le widget dépend de jQuery et de Leaflet : tout est chargé à la première ouverture du sélecteur,
  * jamais au chargement de la page.
  */
-import { MondialRelayPickupConfig, PickupPoint, PickupPointProvider } from './types';
+import { MondialRelayPickupConfig, PickupPoint, PickupPointProvider, ResourceSource } from './types';
 import { loadScript, loadStylesheet } from '../utils/load-resource';
 
 export const MONDIAL_RELAY_CARRIER = 'Mondial Relay';
+// Délai maximal de chargement d'un sélecteur de points relais, par défaut
+export const DEFAULT_PICKUP_LOAD_TIMEOUT = 20000;
 
-// Versions épinglées (le widget chargerait sinon la dernière version de Leaflet)
-export const MONDIAL_RELAY_SCRIPTS = {
-  jquery: 'https://code.jquery.com/jquery-3.7.1.min.js',
-  leafletJs: 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
-  leafletCss: 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
-  widget: 'https://widget.mondialrelay.com/parcelshop-picker/jquery.plugin.mondialrelay.parcelshoppicker.min.js'
+interface Resource {
+  src: string;
+  integrity?: string;
+}
+
+// Versions épinglées (le widget chargerait sinon la dernière version de Leaflet), avec leur empreinte SRI.
+// Le widget lui-même n'a pas d'URL versionnée chez Mondial Relay : pas d'empreinte possible.
+export const MONDIAL_RELAY_SCRIPTS: Record<'jquery' | 'leafletJs' | 'leafletCss' | 'widget', Resource> = {
+  jquery: {
+    src: 'https://code.jquery.com/jquery-3.7.1.min.js',
+    integrity: 'sha384-1H217gwSVyLSIfaLxHbE7dRb3v4mYCKbpQvzx0cegeju1MVsGrX5xXxAvs/HgeFs'
+  },
+  leafletJs: {
+    src: 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
+    integrity: 'sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH'
+  },
+  leafletCss: {
+    src: 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
+    integrity: 'sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H'
+  },
+  widget: {
+    src: 'https://widget.mondialrelay.com/parcelshop-picker/jquery.plugin.mondialrelay.parcelshoppicker.min.js'
+  }
 };
+
+type ScriptKey = keyof typeof MONDIAL_RELAY_SCRIPTS;
+
+// Une URL personnalisée n'hérite pas de l'empreinte par défaut (elle peut servir un autre fichier)
+export function resolveResource(key: ScriptKey, custom?: ResourceSource): Resource {
+  const fallback = MONDIAL_RELAY_SCRIPTS[key];
+  if (!custom) return fallback;
+  if (typeof custom === 'string') {
+    return custom === fallback.src ? fallback : { src: custom };
+  }
+  return { src: custom.src, integrity: custom.integrity };
+}
 
 // Champs du formulaire de recherche du widget (classes sur lesquelles repose son propre code)
 const CITY_INPUT = 'input.iArg0';
@@ -44,32 +75,42 @@ export function toPickupPoint(data: any): PickupPoint | null {
   };
 }
 
-async function loadDependencies(scripts: typeof MONDIAL_RELAY_SCRIPTS): Promise<any> {
+async function loadDependencies(scripts: Record<ScriptKey, Resource>, timeoutMs?: number): Promise<any> {
   const w = window as any;
 
   if (!w.jQuery) {
     // Ne pas écraser un éventuel $ déjà utilisé par la page
     const hadDollar = typeof w.$ !== 'undefined';
-    await loadScript(scripts.jquery);
+    await loadScript(scripts.jquery.src, { integrity: scripts.jquery.integrity, timeoutMs });
     if (hadDollar && w.jQuery && typeof w.jQuery.noConflict === 'function') {
       w.jQuery.noConflict();
     }
   }
 
   if (typeof w.L === 'undefined') {
-    loadStylesheet(scripts.leafletCss);
-    await loadScript(scripts.leafletJs);
+    loadStylesheet(scripts.leafletCss.src, { integrity: scripts.leafletCss.integrity });
+    await loadScript(scripts.leafletJs.src, { integrity: scripts.leafletJs.integrity, timeoutMs });
+  }
+
+  if (!w.jQuery || !w.jQuery.fn) {
+    throw new Error('LeCart: jQuery is not available for the Mondial Relay widget');
   }
 
   if (!w.jQuery.fn.MR_ParcelShopPicker) {
-    await loadScript(scripts.widget);
+    await loadScript(scripts.widget.src, { integrity: scripts.widget.integrity, timeoutMs });
   }
 
   return w.jQuery;
 }
 
 export function createMondialRelayProvider(config: MondialRelayPickupConfig): PickupPointProvider {
-  const scripts = { ...MONDIAL_RELAY_SCRIPTS, ...(config.scripts || {}) };
+  const custom = config.scripts || {};
+  const scripts: Record<ScriptKey, Resource> = {
+    jquery: resolveResource('jquery', custom.jquery),
+    leafletJs: resolveResource('leafletJs', custom.leafletJs),
+    leafletCss: resolveResource('leafletCss', custom.leafletCss),
+    widget: resolveResource('widget', custom.widget)
+  };
   let widgetSelector: string | null = null;
   let jq: any = null;
 
@@ -77,7 +118,7 @@ export function createMondialRelayProvider(config: MondialRelayPickupConfig): Pi
     carrier: MONDIAL_RELAY_CARRIER,
 
     async mount(container, context) {
-      jq = await loadDependencies(scripts);
+      jq = await loadDependencies(scripts, config.loadTimeout || DEFAULT_PICKUP_LOAD_TIMEOUT);
 
       instanceCount += 1;
       const widgetId = `lecart-mr-widget-${instanceCount}`;

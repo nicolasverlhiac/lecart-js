@@ -2,6 +2,16 @@
 
 # Script de release pour LeCart
 # Usage: ./scripts/release.sh [patch|minor|major]
+#
+# La nouvelle version est d'abord publiée sous le dist-tag « next » : les sites qui chargent
+# LeCart sans numéro de version (https://unpkg.com/lecart/dist/lecart.min.js) restent sur
+# l'ancienne. Elle ne passe en « latest » qu'une fois servie par unpkg et jsDelivr, car juste
+# après une publication le CDN de npm peut répondre 404 sur le tarball pendant quelques minutes,
+# et ces CDN répondent alors en erreur (constaté à la publication de la 1.6.0).
+#
+# Variables facultatives :
+#   CDN_WAIT_TIMEOUT  attente maximale des CDN, en secondes (défaut : 900)
+#   CDN_POLL_INTERVAL intervalle entre deux vérifications, en secondes (défaut : 15)
 
 set -e  # Arrêter en cas d'erreur
 
@@ -59,6 +69,14 @@ fi
 
 info "Type de release: ${VERSION_TYPE}"
 
+PACKAGE_NAME=$(node -p "require('./package.json').name")
+CDN_WAIT_TIMEOUT=${CDN_WAIT_TIMEOUT:-900}
+CDN_POLL_INTERVAL=${CDN_POLL_INTERVAL:-15}
+
+if [[ ! "$CDN_WAIT_TIMEOUT" =~ ^[0-9]+$ || ! "$CDN_POLL_INTERVAL" =~ ^[1-9][0-9]*$ ]]; then
+    error "CDN_WAIT_TIMEOUT et CDN_POLL_INTERVAL doivent être des nombres entiers de secondes."
+fi
+
 # Vérifier que npm est connecté
 if ! npm whoami &> /dev/null; then
     error "Vous n'êtes pas connecté à npm. Faites 'npm login' d'abord."
@@ -84,6 +102,7 @@ success "Build réussi"
 # Bumper la version (sans créer de tag git automatiquement)
 info "Bump de la version ($VERSION_TYPE)..."
 NEW_VERSION=$(npm version $VERSION_TYPE --no-git-tag-version)
+VERSION=${NEW_VERSION#v}
 success "Nouvelle version: $NEW_VERSION"
 
 # Commit des changements de version
@@ -101,13 +120,47 @@ git push origin main
 git push origin "$NEW_VERSION"
 success "Changements et tag poussés"
 
-# Publier sur npm
-info "Publication sur npm..."
-if npm publish; then
-    success "Package publié sur npm: https://www.npmjs.com/package/lecart"
-else
-    error "La publication npm a échoué"
+# Publier sur npm sans toucher à « latest »
+info "Publication sur npm sous le dist-tag next..."
+if ! npm publish --tag next; then
+    error "La publication npm a échoué. Le commit et le tag $NEW_VERSION sont déjà poussés : relancez 'npm publish --tag next', puis 'npm dist-tag add $PACKAGE_NAME@$VERSION latest' quand unpkg et jsDelivr servent la version."
 fi
+success "$PACKAGE_NAME@$VERSION publié sous next (latest inchangé)"
+
+# Attendre que les CDN servent la nouvelle version (adresses avec numéro de version)
+CDN_URLS=(
+    "https://unpkg.com/$PACKAGE_NAME@$VERSION/dist/lecart.min.js"
+    "https://unpkg.com/$PACKAGE_NAME@$VERSION/dist/lecart.css"
+    "https://cdn.jsdelivr.net/npm/$PACKAGE_NAME@$VERSION/dist/lecart.min.js"
+    "https://cdn.jsdelivr.net/npm/$PACKAGE_NAME@$VERSION/dist/lecart.css"
+)
+MAX_ATTEMPTS=$(( (CDN_WAIT_TIMEOUT + CDN_POLL_INTERVAL - 1) / CDN_POLL_INTERVAL ))
+[ "$MAX_ATTEMPTS" -lt 1 ] && MAX_ATTEMPTS=1
+
+info "Attente des CDN (${CDN_WAIT_TIMEOUT} s au plus)..."
+for url in "${CDN_URLS[@]}"; do
+    attempt=1
+    while true; do
+        status=$(curl -s -o /dev/null -w "%{http_code}" --max-time 20 "$url" || true)
+        if [ "$status" = "200" ]; then
+            success "$url"
+            break
+        fi
+        if [ "$attempt" -ge "$MAX_ATTEMPTS" ]; then
+            error "$url répond encore $status. $PACKAGE_NAME@$VERSION est publié sous next mais latest n'a pas bougé : quand les CDN servent la version, lancez 'npm dist-tag add $PACKAGE_NAME@$VERSION latest'."
+        fi
+        warning "$url répond $status, nouvel essai dans ${CDN_POLL_INTERVAL} s"
+        attempt=$((attempt + 1))
+        sleep "$CDN_POLL_INTERVAL"
+    done
+done
+
+# Faire de la nouvelle version la version par défaut
+info "Passage de $PACKAGE_NAME@$VERSION en latest..."
+if ! npm dist-tag add "$PACKAGE_NAME@$VERSION" latest; then
+    error "Le passage en latest a échoué. $PACKAGE_NAME@$VERSION reste publié sous next : relancez 'npm dist-tag add $PACKAGE_NAME@$VERSION latest'."
+fi
+success "Package publié sur npm: https://www.npmjs.com/package/$PACKAGE_NAME"
 
 # Message final
 echo ""
@@ -115,5 +168,6 @@ success "Release $NEW_VERSION créée avec succès! 🎉"
 echo ""
 info "Prochaines étapes:"
 echo "  1. Créer la release GitHub: https://github.com/nicolasverlhiac/lecart-js/releases/new?tag=$NEW_VERSION"
-echo "  2. Vérifier le package npm: https://www.npmjs.com/package/lecart"
+echo "  2. Vérifier le package npm: https://www.npmjs.com/package/$PACKAGE_NAME"
+echo "  3. Les sites qui épinglent une version de LeCart ne changent pas : y mettre à jour le numéro de version"
 echo ""

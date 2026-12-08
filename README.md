@@ -24,7 +24,7 @@ A lightweight JavaScript library to easily add a shopping cart with Stripe integ
 
 ### Via CDN (recommended)
 
-Always load a versioned URL: `lecart@1` follows the 1.x releases, an exact version such as `lecart@1.7.0` never changes.
+Always load a versioned URL: `lecart@1` follows the 1.x releases and switches to each new one as soon as it is published, while an exact version such as `lecart@1.7.0` never changes.
 
 ```html
 <!-- CSS -->

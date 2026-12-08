@@ -7,7 +7,17 @@
 # LeCart sans numéro de version (https://unpkg.com/lecart/dist/lecart.min.js) restent sur
 # l'ancienne. Elle ne passe en « latest » qu'une fois servie par unpkg et jsDelivr, car juste
 # après une publication le CDN de npm peut répondre 404 sur le tarball pendant quelques minutes,
-# et ces CDN répondent alors en erreur (constaté à la publication de la 1.6.0).
+# et ces CDN répondent alors en erreur (constaté à la publication de la 1.6.0, puis de la 1.7.0
+# avec des 404 et des 500 sur unpkg pendant plusieurs minutes).
+#
+# Ce passage par next ne protège pas les plages de versions : unpkg et jsDelivr résolvent « lecart@1 » vers
+# la plus haute version publiée qui correspond, sans tenir compte des dist-tags, donc vers la
+# nouvelle dès que npm la liste, même sous next (constaté à la publication de la 1.7.0). Les sites
+# en lecart@1 changent de version à la publication et peuvent recevoir les mêmes erreurs : seules
+# les URL avec une version exacte (lecart@1.7.0) ne bougent jamais.
+#
+# Avec la double authentification npm, la publication et le passage en latest demandent chacun une
+# validation dans le navigateur, et chaque demande expire au bout de 5 minutes environ.
 #
 # Variables facultatives :
 #   CDN_WAIT_TIMEOUT  attente maximale des CDN, en secondes (défaut : 900)
@@ -184,8 +194,11 @@ done
 
 # Faire de la nouvelle version la version par défaut
 info "Passage de $PACKAGE_NAME@$VERSION en latest..."
+# Signal sonore : la validation npm arrive après l'attente des CDN, et elle expire vite
+printf '\a'
+warning "Si npm demande une validation, faites-la tout de suite : la demande expire au bout de 5 minutes environ."
 if ! npm dist-tag add "$PACKAGE_NAME@$VERSION" latest; then
-    error "Le passage en latest a échoué. $PACKAGE_NAME@$VERSION reste publié sous next : relancez 'npm dist-tag add $PACKAGE_NAME@$VERSION latest'."
+    error "Le passage en latest a échoué. $PACKAGE_NAME@$VERSION reste publié sous next : relancez 'npm dist-tag add $PACKAGE_NAME@$VERSION latest' (une erreur 404 sur /-/v1/done veut dire que la demande de validation a expiré)."
 fi
 success "Package publié sur npm: https://www.npmjs.com/package/$PACKAGE_NAME"
 
@@ -196,5 +209,5 @@ echo ""
 info "Prochaines étapes:"
 echo "  1. Créer la release GitHub: https://github.com/nicolasverlhiac/lecart-js/releases/new?tag=$NEW_VERSION"
 echo "  2. Vérifier le package npm: https://www.npmjs.com/package/$PACKAGE_NAME"
-echo "  3. Les sites qui épinglent une version de LeCart ne changent pas : y mettre à jour le numéro de version"
+echo "  3. Les sites en lecart@1 sont déjà passés à $VERSION ; ceux qui épinglent une version exacte ne changent pas : y mettre à jour le numéro de version et l'empreinte integrity"
 echo ""

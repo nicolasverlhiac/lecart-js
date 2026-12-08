@@ -85,25 +85,52 @@ fi
 NPM_USER=$(npm whoami)
 success "Connecté à npm en tant que: $NPM_USER"
 
-# Exécuter les tests
+# Vérifications avant toute modification
+info "Lint et vérification des types..."
+if ! npm run lint || ! npm run typecheck; then
+    error "Le lint ou la vérification des types a échoué."
+fi
+success "Lint et types OK"
+
 info "Exécution des tests..."
 if ! npm test; then
     error "Les tests ont échoué. Corrigez-les avant de créer une release."
 fi
 success "Tests passés"
 
-# Builder le projet
-info "Build du projet..."
-if ! npm run build; then
-    error "Le build a échoué."
-fi
-success "Build réussi"
-
-# Bumper la version (sans créer de tag git automatiquement)
+# Bumper la version AVANT le build : le numéro est injecté dans le bundle
+# (LeCart.version et URL de la feuille de style par défaut)
 info "Bump de la version ($VERSION_TYPE)..."
 NEW_VERSION=$(npm version $VERSION_TYPE --no-git-tag-version)
 VERSION=${NEW_VERSION#v}
 success "Nouvelle version: $NEW_VERSION"
+
+restore_version() {
+    git checkout -- package.json package-lock.json
+}
+
+# Builder le projet (rollup vide dist/ avant d'écrire)
+info "Build du projet..."
+if ! npm run build; then
+    restore_version
+    error "Le build a échoué. package.json est revenu à la version précédente."
+fi
+success "Build réussi"
+
+# Contrôle du contenu du paquet avant publication
+info "Contrôle du contenu du paquet..."
+PACK_FILES=$(npm pack --dry-run --json 2>/dev/null | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{console.log(JSON.parse(d)[0].files.map(f=>f.path).join('\n'))})")
+for expected in dist/lecart.js dist/lecart.min.js dist/lecart.esm.js dist/lecart.cjs dist/lecart.d.ts dist/lecart.css; do
+    if ! grep -qx "$expected" <<< "$PACK_FILES"; then
+        restore_version
+        error "$expected manque dans le paquet."
+    fi
+done
+if grep -q "__LECART_VERSION__" dist/*.js dist/*.cjs || [ "$(node -p "require('./dist/lecart.cjs').version")" != "$VERSION" ]; then
+    restore_version
+    error "La version $VERSION n'a pas été injectée dans dist/lecart.min.js."
+fi
+success "Paquet complet ($(wc -l <<< "$PACK_FILES" | tr -d ' ') fichiers, version $VERSION injectée)"
 
 # Commit des changements de version
 info "Commit du changement de version..."

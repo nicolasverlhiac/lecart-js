@@ -21,6 +21,12 @@ jobs:
     - name: Install dependencies
       run: npm ci
 
+    - name: Lint
+      run: npm run lint
+
+    - name: Type check
+      run: npm run typecheck
+
     - name: Run tests with coverage
       run: npx jest --coverage
 
@@ -33,6 +39,11 @@ jobs:
 
     - name: Build package
       run: npm run build
+
+    - name: Check the package imports outside a browser
+      run: |
+        node -e "const L = require('lecart'); if (typeof L.init !== 'function') process.exit(1)"
+        node --input-type=module -e "import L from 'lecart'; if (typeof L.init !== 'function') process.exit(1)"
 
     - name: Upload build artifacts
       uses: actions/upload-artifact@v4

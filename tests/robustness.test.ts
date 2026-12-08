@@ -142,6 +142,26 @@ describe('Entry point', () => {
     logSpy.mockRestore();
   });
 
+  test('checkPaymentSuccess refreshes the badge and the list after a paid order', () => {
+    const logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+    document.body.innerHTML = '<button data-lecart-open>Cart</button>';
+    const LeCart = require('../src/index').default;
+    LeCart.init({ lecartApiKey: 'k', checkoutEndpoint: 'https://x', showAddedFeedback: false });
+    require('../src/core/cart').addItem({ stripePriceId: 'price_a', name: 'A', price: 10 });
+    require('../src/ui/cart-ui').updateCartBadges();
+    expect(document.querySelector('.lecart-badge')!.textContent).toBe('1');
+
+    localStorage.setItem('lecart-checkout', JSON.stringify({ cartId: 'cart_paid', expiry: Date.now() + 60000 }));
+    window.history.replaceState({}, '', '/shop?payment_success=true&cart_id=cart_paid');
+    LeCart.checkPaymentSuccess();
+
+    expect(document.querySelector('.lecart-badge')).toBeNull();
+    expect(document.querySelector('.lecart-empty')).not.toBeNull();
+    expect(document.querySelector('.lecart-notification-success')).not.toBeNull();
+    window.history.replaceState({}, '', '/');
+    logSpy.mockRestore();
+  });
+
   test('setLanguage redraws the cart texts', () => {
     const logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
     const LeCart = require('../src/index').default;

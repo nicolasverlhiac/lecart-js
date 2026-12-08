@@ -142,8 +142,9 @@ export function updateCartDisplay(): void {
 
   if (items.length === 0) {
     cartItemsContainer.appendChild(el('div', 'lecart-empty', t('cart.empty')));
+    // hidden (et non display: none) : le bouton de paiement sort aussi de la tabulation du dialogue
     if (footerElement) {
-      footerElement.style.display = 'none';
+      footerElement.hidden = true;
     }
     // Mettre à jour les bulles de quantité (pour les supprimer)
     updateCartBadges();
@@ -153,7 +154,7 @@ export function updateCartDisplay(): void {
 
   // Afficher le footer et mettre à jour le sous-total
   if (footerElement) {
-    footerElement.style.display = 'block';
+    footerElement.hidden = false;
   }
 
   // Section livraison (seulement si l'option deliveryMethods est renseignée)

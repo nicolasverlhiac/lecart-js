@@ -278,6 +278,10 @@
     padding: 15px;
     border-top: 1px solid var(--lecart-border-color);
   }
+
+  .lecart-footer[hidden] {
+    display: none;
+  }
   
   .lecart-subtotal {
     display: flex;

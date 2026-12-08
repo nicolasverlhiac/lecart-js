@@ -130,6 +130,17 @@ describe('Cart UI', () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  test('with an empty cart, Tab stays on the controls that are shown', () => {
+    const { ui } = setup();
+    ui.openCart();
+    expect(($('.lecart-footer') as HTMLElement).hidden).toBe(true);
+    expect(document.activeElement).toBe($('.lecart-close'));
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', cancelable: true });
+    document.dispatchEvent(tab);
+    expect(tab.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe($('.lecart-close'));
+  });
+
   test('a page restored from the back-forward cache removes the loading overlay', () => {
     const { stripe } = setup();
     const event = new Event('pageshow') as any;

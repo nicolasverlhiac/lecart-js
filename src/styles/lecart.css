@@ -53,9 +53,15 @@
     z-index: 9999;
     box-shadow: -2px 0 10px rgba(0, 0, 0, 0.2);
     transform: translateX(100%);
-    transition: transform 0.3s ease-in-out;
+    /* Fermé : retiré de l'ordre de tabulation et des lecteurs d'écran, après l'animation */
+    visibility: hidden;
+    transition: transform 0.3s ease-in-out, visibility 0s linear 0.3s;
     display: flex;
     flex-direction: column;
+  }
+
+  .lecart-panel:focus {
+    outline: none;
   }
   
   /* Positionnement */
@@ -77,6 +83,9 @@
   
   .lecart-open .lecart-panel {
     transform: translateX(0);
+    /* Visible tout de suite à l'ouverture, pour que le focus puisse y entrer */
+    visibility: visible;
+    transition: transform 0.3s ease-in-out, visibility 0s linear 0s;
   }
   
   /* En-tête du panier */
@@ -268,6 +277,10 @@
   .lecart-footer {
     padding: 15px;
     border-top: 1px solid var(--lecart-border-color);
+  }
+
+  .lecart-footer[hidden] {
+    display: none;
   }
   
   .lecart-subtotal {
@@ -615,6 +628,42 @@
     color: var(--lecart-error-color);
   }
 
+  .lecart-pickup-status-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 14px;
+  }
+
+  .lecart-pickup-status-actions:empty {
+    display: none;
+  }
+
+  .lecart-pickup-retry,
+  .lecart-pickup-fallback {
+    border-radius: 4px;
+    padding: 9px 14px;
+    font-size: 0.9rem;
+    cursor: pointer;
+  }
+
+  .lecart-pickup-retry {
+    background-color: var(--lecart-accent-color);
+    border: 1px solid var(--lecart-accent-color);
+    color: white;
+  }
+
+  .lecart-pickup-fallback {
+    background: none;
+    border: 1px solid var(--lecart-accent-color);
+    color: var(--lecart-accent-color);
+  }
+
+  .lecart-pickup-point-fallback .lecart-pickup-point-address {
+    color: #888;
+  }
+
   .lecart-pickup-provider[hidden] {
     display: none;
   }
@@ -673,5 +722,28 @@
 
     .lecart-pickup-confirm {
       width: 100%;
+    }
+  }
+
+  /* Focus clavier visible sur les contrôles du panier, du sélecteur et des notifications */
+  .lecart-container button:focus-visible,
+  .lecart-container input:focus-visible,
+  .lecart-container a:focus-visible,
+  .lecart-notification-close:focus-visible {
+    outline: 2px solid var(--lecart-accent-color);
+    outline-offset: 2px;
+  }
+
+  /* Animations réduites à la demande du système */
+  @media (prefers-reduced-motion: reduce) {
+    .lecart-backdrop,
+    .lecart-panel,
+    .lecart-open .lecart-panel,
+    .lecart-notification {
+      transition: none;
+    }
+
+    .lecart-loading-spinner {
+      animation-duration: 3s;
     }
   }

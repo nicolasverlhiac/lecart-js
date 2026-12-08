@@ -3,6 +3,7 @@
  * Tout est inactif tant que l'option deliveryMethods n'est pas renseignée.
  */
 import { DeliveryMethod, PickupPoint } from './types';
+import { MONDIAL_RELAY_CARRIER, DEFAULT_PICKUP_LOAD_TIMEOUT } from './mondial-relay';
 
 const STORAGE_KEY = 'lecart-delivery';
 const DEFAULT_PICKUP_COUNTRIES = ['FR'];
@@ -18,6 +19,8 @@ interface StoredDelivery {
 let methods: DeliveryMethod[] = [];
 let selectedMethodId: string | null = null;
 let pickupPoints: Record<string, PickupPoint> = {};
+// Repli choisi quand le sélecteur n'a pas pu se charger (libellé traduit), gardé en mémoire seulement
+let fallbackLabels: Record<string, string> = {};
 let lifetimeHours = 24;
 
 export interface DeliverySettings {
@@ -29,6 +32,7 @@ export function initDelivery(settings: DeliverySettings): void {
   methods = [];
   selectedMethodId = null;
   pickupPoints = {};
+  fallbackLabels = {};
   lifetimeHours = settings.cartLifetime || 24;
 
   const configured = settings.deliveryMethods;
@@ -74,6 +78,12 @@ function validateMethod(method: DeliveryMethod, index: number): void {
       }
     } else if (!pickup.provider || typeof pickup.provider !== 'object' || typeof pickup.provider.mount !== 'function') {
       throw new Error(`LeCart: ${where}.pickupPoint.provider must be 'mondial-relay' or an object with a mount() function`);
+    }
+    if (pickup.fallback !== undefined && pickup.fallback !== 'none' && pickup.fallback !== 'contact') {
+      throw new Error(`LeCart: ${where}.pickupPoint.fallback must be 'none' or 'contact'`);
+    }
+    if (pickup.loadTimeout !== undefined && !(typeof pickup.loadTimeout === 'number' && pickup.loadTimeout > 0)) {
+      throw new Error(`LeCart: ${where}.pickupPoint.loadTimeout must be a positive number of milliseconds`);
     }
   }
 }
@@ -121,6 +131,8 @@ function isValidPoint(point: PickupPoint, method: DeliveryMethod): boolean {
   return !!point
     && typeof point.id === 'string' && point.id.trim() !== ''
     && typeof point.name === 'string'
+    && ['address1', 'postalCode', 'city'].every(key => (point as any)[key] === undefined || typeof (point as any)[key] === 'string')
+    && (point.address2 === undefined || typeof point.address2 === 'string')
     && typeof point.country === 'string'
     && getPickupCountries(method).includes(point.country.toUpperCase());
 }
@@ -160,6 +172,42 @@ export function getPickupCountries(method: DeliveryMethod): string[] {
     : DEFAULT_PICKUP_COUNTRIES.slice();
 }
 
+export function getPickupCarrier(method: DeliveryMethod): string {
+  const pickup = method.pickupPoint;
+  if (!pickup) return '';
+  return pickup.provider === 'mondial-relay' ? MONDIAL_RELAY_CARRIER : String(pickup.provider.carrier || '');
+}
+
+export function getPickupLoadTimeout(method: DeliveryMethod): number {
+  return (method.pickupPoint && method.pickupPoint.loadTimeout) || DEFAULT_PICKUP_LOAD_TIMEOUT;
+}
+
+export function allowsPickupFallback(method: DeliveryMethod | null): boolean {
+  return !!(method && method.pickupPoint && method.pickupPoint.fallback === 'contact');
+}
+
+// Le client paie sans point relais, le vendeur le contactera (seulement si le mode l'autorise)
+export function usePickupFallback(label: string): boolean {
+  const method = getSelectedMethod();
+  if (!method || !allowsPickupFallback(method)) return false;
+  fallbackLabels[method.id] = label;
+  return true;
+}
+
+export function isPickupFallbackActive(): boolean {
+  const method = getSelectedMethod();
+  return !!(method && requiresPickupPoint(method) && !pickupPoints[method.id] && fallbackLabels[method.id]);
+}
+
+// Après un paiement réussi : le mode reste, le point relais est à choisir de nouveau
+export function clearPickupPoints(): void {
+  pickupPoints = {};
+  fallbackLabels = {};
+  if (isDeliveryEnabled()) {
+    persist();
+  }
+}
+
 export function getPickupPoint(): PickupPoint | null {
   const method = getSelectedMethod();
   if (!method || !requiresPickupPoint(method)) return null;
@@ -171,6 +219,7 @@ export function setPickupPoint(point: PickupPoint | null): void {
   if (!method || !requiresPickupPoint(method)) return;
   if (point && isValidPoint(point, method)) {
     pickupPoints[method.id] = { ...point, country: point.country.toUpperCase() };
+    delete fallbackLabels[method.id];
   } else {
     delete pickupPoints[method.id];
   }
@@ -182,7 +231,7 @@ export function isDeliveryReady(): boolean {
   if (!isDeliveryEnabled()) return true;
   const method = getSelectedMethod();
   if (!method) return false;
-  return !requiresPickupPoint(method) || getPickupPoint() !== null;
+  return !requiresPickupPoint(method) || getPickupPoint() !== null || isPickupFallbackActive();
 }
 
 // --- Données envoyées au checkout ---
@@ -219,6 +268,11 @@ export function getDeliveryCheckoutData(): DeliveryCheckoutData | null {
     metadata.pickup_point_country = cleanValue(point.country);
     metadata.pickup_point_name = cleanValue(point.name);
     metadata.pickup_point_address = cleanValue(formatPickupAddress(point));
+  } else if (isPickupFallbackActive()) {
+    // Contrat avec lecart-cloud : pas d'identifiant, statut « à confirmer » et libellé traduit
+    metadata.pickup_point_status = 'to_confirm';
+    metadata.pickup_point_carrier = cleanValue(getPickupCarrier(method));
+    metadata.pickup_point_name = cleanValue(fallbackLabels[method.id]);
   }
 
   return { shippingRate: method.shippingRate, metadata };

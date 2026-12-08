@@ -1,6 +1,6 @@
 // File: tests/core-errors.test.ts
 
-import { init, getConfig } from '../src/core/index';
+import { init } from '../src/core/index';
 
 // Mock pour le stockage local
 jest.mock('../src/storage/local-storage', () => ({

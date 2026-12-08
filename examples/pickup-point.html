@@ -49,7 +49,10 @@
 
   <script>
     // ?single=1 : un seul mode (cas d'une boutique en point relais uniquement)
-    var single = new URLSearchParams(location.search).get('single') === '1';
+    // ?broken=1 : le widget ne se charge pas, pour voir le repli « continuer sans point relais »
+    var params = new URLSearchParams(location.search);
+    var single = params.get('single') === '1';
+    var broken = params.get('broken') === '1';
 
     var mondialRelay = {
       id: 'mondial-relay',
@@ -60,7 +63,11 @@
       pickupPoint: {
         provider: 'mondial-relay',
         brand: 'BDTEST', // code client de test Mondial Relay
-        countries: ['FR', 'MC', 'AD']
+        countries: ['FR', 'MC', 'AD'],
+        // Si le widget ne se charge pas, le client peut payer et le vendeur le contacte
+        fallback: 'contact',
+        loadTimeout: broken ? 3000 : 20000,
+        scripts: broken ? { widget: '/examples/missing-widget.js' } : undefined
       }
     };
 
@@ -72,11 +79,16 @@
       shippingRate: 'shr_demo_colissimo'
     };
 
+    // Suivi des pannes du sélecteur (à brancher sur un outil de mesure)
+    document.addEventListener('lecart:pickup-point-error', function (event) {
+      console.warn('Sélecteur de point relais indisponible', event.detail);
+    });
+
     document.addEventListener('DOMContentLoaded', function () {
       LeCart.init({
         lecartApiKey: 'lecart_demo_key',
         checkoutEndpoint: '/create-checkout',
-        cssPath: '../dist/lecart.css', // CSS local (le défaut charge la version publiée)
+        cssPath: '../dist/lecart.css', // CSS local (le défaut charge celle de la même version sur unpkg)
         currency: 'EUR',
         language: 'fr',
         detectBrowserLanguage: false,

@@ -7,7 +7,7 @@
 
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { extname, join, normalize, dirname } from 'node:path';
+import { extname, join, normalize, dirname, relative, sep, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -36,7 +36,13 @@ const server = createServer(async (req, res) => {
     if (req.method === 'OPTIONS') return res.end();
     let body = '';
     for await (const chunk of req) body += chunk;
-    lastCheckout = { headers: { 'x-api-key': req.headers['x-api-key'] }, body: JSON.parse(body || '{}') };
+    try {
+      lastCheckout = { headers: { 'x-api-key': req.headers['x-api-key'] }, body: JSON.parse(body || '{}') };
+    } catch {
+      res.statusCode = 400;
+      res.setHeader('Content-Type', 'application/json');
+      return res.end(JSON.stringify({ error: 'Invalid JSON' }));
+    }
     console.log('POST /create-checkout\n' + JSON.stringify(lastCheckout.body, null, 2));
     res.setHeader('Content-Type', 'application/json');
     return res.end(JSON.stringify({ url: '/__checkout-stub' }));
@@ -52,8 +58,19 @@ const server = createServer(async (req, res) => {
 <p><a href="/examples/pickup-point.html">Retour à la démo</a></p></body></html>`);
   }
 
-  const path = normalize(join(ROOT, decodeURIComponent(url.pathname)));
-  if (!path.startsWith(ROOT) || path.includes('node_modules')) {
+  // Seuls dist/, examples/ et src/ sont servis, jamais .git, .claude, node_modules ni un fichier caché
+  let path;
+  try {
+    path = normalize(join(ROOT, decodeURIComponent(url.pathname)));
+  } catch {
+    res.statusCode = 400;
+    return res.end('Bad request');
+  }
+  const rel = relative(ROOT, path);
+  const parts = rel.split(sep);
+  if (!rel || rel.startsWith('..') || isAbsolute(rel)
+      || !['dist', 'examples', 'src'].includes(parts[0])
+      || parts.some(part => part.startsWith('.'))) {
     res.statusCode = 403;
     return res.end('Forbidden');
   }
@@ -67,6 +84,7 @@ const server = createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => {
+// Écoute sur la boucle locale seulement : la démo n'est pas exposée au réseau
+server.listen(PORT, '127.0.0.1', () => {
   console.log(`LeCart demo: http://localhost:${PORT}/examples/pickup-point.html`);
 });

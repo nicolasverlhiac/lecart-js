@@ -1,6 +1,5 @@
 // File: tests/events-errors.test.ts
 
-import { setupEventListeners } from '../src/core/events';
 import { init } from '../src/core/index';
 
 // Mock pour le stockage local
@@ -125,12 +124,12 @@ describe('Events error handling', () => {
       jest.useRealTimers();
     });
 
-    test('should change button text to "✓ Added"', () => {
+    test('should show the translated "added" text', () => {
       // Act
       addButton.click();
 
       // Assert
-      expect(addButton.textContent).toBe('✓ Added');
+      expect(addButton.textContent).toBe('cart.added');
     });
 
     test('should restore original text after 1 second', () => {
@@ -142,7 +141,7 @@ describe('Events error handling', () => {
       addButton.click();
 
       // Assert - Text should be changed immediately
-      expect(addButton.textContent).toBe('✓ Added');
+      expect(addButton.textContent).toBe('cart.added');
 
       // Fast-forward time by 1 second
       jest.advanceTimersByTime(1000);
@@ -159,7 +158,7 @@ describe('Events error handling', () => {
       addButton.click();
 
       // Verify immediate change
-      expect(addButton.textContent).toBe('✓ Added');
+      expect(addButton.textContent).toBe('cart.added');
 
       // Fast-forward time by 1 second
       jest.advanceTimersByTime(1000);
@@ -177,14 +176,31 @@ describe('Events error handling', () => {
       addButton.textContent = 'Add to Cart';
     });
 
-    test('should handle multiple rapid clicks', () => {
+    test('should handle multiple rapid clicks and restore the original text', () => {
+      jest.useFakeTimers();
       // Act - Click multiple times rapidly
       addButton.click();
+      jest.advanceTimersByTime(300);
       addButton.click();
       addButton.click();
 
-      // Assert - Should not crash
-      expect(addButton.textContent).toBe('✓ Added');
+      // Assert - Should not crash, and the original text comes back (not "Added")
+      expect(addButton.textContent).toBe('cart.added');
+      jest.advanceTimersByTime(1000);
+      expect(addButton.textContent).toBe('Add to Cart');
+      expect(addButton.classList.contains('lecart-added')).toBe(false);
+      jest.useRealTimers();
+    });
+
+    test('keeps the markup of the button (icon) after the feedback', () => {
+      jest.useFakeTimers();
+      addButton.innerHTML = '<svg class="icon"></svg> <span>Ajouter</span>';
+      addButton.click();
+      expect(addButton.querySelector('svg')).toBeNull();
+      jest.advanceTimersByTime(1000);
+      expect(addButton.querySelector('svg.icon')).not.toBeNull();
+      expect(addButton.textContent).toBe(' Ajouter');
+      jest.useRealTimers();
     });
   });
 

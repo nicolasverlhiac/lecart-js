@@ -2,7 +2,7 @@
 
 import { init, getConfig } from '../src/core/index';
 import { openCart } from '../src/ui/cart-ui';
-import { clearCart, addItem } from '../src/core/cart';
+import { clearCart } from '../src/core/cart';
 
 // Mock openCart to track calls
 jest.mock('../src/ui/cart-ui', () => ({
@@ -113,14 +113,11 @@ describe('openCartOnAdd feature', () => {
 
   describe('Behavior verification', () => {
     test('should show feedback animation on button', () => {
-      // Arrange
-      const originalText = addButton.textContent;
-
       // Act
       addButton.click();
 
       // Assert - Le feedback devrait être affiché
-      expect(addButton.textContent).toBe('✓ Added');
+      expect(addButton.textContent).toBe('cart.added');
     });
 
     test('should not crash on click', () => {

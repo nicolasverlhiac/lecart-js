@@ -330,7 +330,7 @@ describe('Cart Badge functionality', () => {
       expect(getCartCount()).toBe(0);
     });
 
-    test('should handle very large quantities', () => {
+    test('caps very large quantities at the maximum per line', () => {
       // Arrange
       initUI(config);
       addItem({
@@ -344,7 +344,7 @@ describe('Cart Badge functionality', () => {
 
       // Assert
       const badge = mockButton.querySelector('.lecart-badge');
-      expect(badge?.textContent).toBe('999');
+      expect(badge?.textContent).toBe('100'); // MAX_QUANTITY
     });
 
     test('should not crash if no cart open buttons exist', () => {

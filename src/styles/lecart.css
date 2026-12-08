@@ -619,6 +619,12 @@
     display: none;
   }
 
+  /* Autocomplétion des villes du widget Mondial Relay : sans suggestion (code postal tapé
+     dans le champ Ville), le widget l'affiche quand même, vide, comme une ligne sous le champ */
+  .lecart-mr-widget .PR-AutoCplCity:empty {
+    display: none !important;
+  }
+
   .lecart-pickup-footer {
     display: flex;
     align-items: center;

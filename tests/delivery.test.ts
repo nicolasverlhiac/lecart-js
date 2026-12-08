@@ -324,6 +324,73 @@ describe('Mondial Relay provider', () => {
     jest.useRealTimers();
   });
 
+  describe('postal code typed in the city field', () => {
+    async function mountForm(countryValue = 'FR') {
+      const { createMondialRelayProvider } = require('../src/delivery/mondial-relay');
+      const provider = createMondialRelayProvider({ provider: 'mondial-relay', brand: 'BDTEST' });
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      await provider.mount(container, { countries: ['FR', 'BE'], country: 'FR', language: 'fr', onSelect: jest.fn() });
+
+      // Formulaire construit par le widget après son initialisation
+      const widget = container.querySelector('.lecart-mr-widget')!;
+      widget.innerHTML = `
+        <div class="MRW-Search">
+          <input type="text" class="Arg1" value="${countryValue}">
+          <input type="text" id="MRW-inputCP" class="Arg2" value="">
+          <input type="text" id="MRW-inputCity" class="iArg0" value="">
+          <div class="PR-AutoCplCity" style="display: block;"></div>
+        </div>`;
+      const field = (selector: string) => widget.querySelector(selector) as HTMLInputElement;
+      return { widgetId: widget.id, city: field('.iArg0'), postalCode: field('.Arg2'), suggestions: widget.querySelector('.PR-AutoCplCity') as HTMLElement };
+    }
+
+    function type(input: HTMLInputElement, value: string) {
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    test('moves a postal code to the postal code field and searches', async () => {
+      const { widgetId, city, postalCode, suggestions } = await mountForm('BE');
+      suggestions.innerHTML = '<div class="PR-City">x</div>';
+
+      type(city, ' 33 750 ');
+
+      expect(postalCode.value).toBe('33750');
+      expect(city.value).toBe('');
+      expect(suggestions.innerHTML).toBe('');
+      expect(suggestions.style.display).toBe('none');
+      expect(jq).toHaveBeenLastCalledWith(`#${widgetId}`);
+      expect(trigger).toHaveBeenCalledWith('MR_DoSearch', ['33750', 'BE']);
+    });
+
+    test('falls back to the configured country', async () => {
+      const { city } = await mountForm('');
+      type(city, '33750');
+      expect(trigger).toHaveBeenCalledWith('MR_DoSearch', ['33750', 'FR']);
+    });
+
+    test('leaves city names, partial codes and the postal code field alone', async () => {
+      const { city, postalCode, suggestions } = await mountForm();
+
+      ['Sain', 'Saint-Émilion', '3375', '337501', 'F33750'].forEach(value => type(city, value));
+      type(postalCode, '33750');
+
+      expect(city.value).toBe('F33750');
+      expect(postalCode.value).toBe('33750');
+      expect(suggestions.style.display).toBe('block');
+      expect(trigger).not.toHaveBeenCalled();
+    });
+
+    test('does nothing when the widget has no postal code field', async () => {
+      const { city, postalCode } = await mountForm();
+      postalCode.remove();
+      type(city, '33750');
+      expect(city.value).toBe('33750');
+      expect(trigger).not.toHaveBeenCalled();
+    });
+  });
+
   test('uses defaults and keeps a long brand code unchanged', async () => {
     const { createMondialRelayProvider } = require('../src/delivery/mondial-relay');
     const provider = createMondialRelayProvider({ provider: 'mondial-relay', brand: 'ABCDEFGHIJ' });

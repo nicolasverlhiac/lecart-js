@@ -16,6 +16,12 @@ export const MONDIAL_RELAY_SCRIPTS = {
   widget: 'https://widget.mondialrelay.com/parcelshop-picker/jquery.plugin.mondialrelay.parcelshoppicker.min.js'
 };
 
+// Champs du formulaire de recherche du widget (classes sur lesquelles repose son propre code)
+const CITY_INPUT = 'input.iArg0';
+const POSTCODE_INPUT = 'input.Arg2';
+const COUNTRY_INPUT = '.Arg1';
+const CITY_SUGGESTIONS = '.PR-AutoCplCity';
+
 let instanceCount = 0;
 
 function clean(value: unknown): string {
@@ -120,6 +126,33 @@ export function createMondialRelayProvider(config: MondialRelayPickupConfig): Pi
       }
 
       jq(widgetSelector).MR_ParcelShopPicker(options);
+
+      // Le champ Ville vient en premier et beaucoup de clients y tapent leur code postal, que
+      // l'autocomplétion du widget (noms de villes seulement) ne reconnaît pas : le code est
+      // déplacé dans le champ CP et la recherche lancée. Écouteur délégué, car le widget
+      // construit son formulaire après l'appel ci-dessus.
+      widget.addEventListener('input', (event) => {
+        const city = event.target as HTMLInputElement;
+        if (!city.matches || !city.matches(CITY_INPUT)) return;
+
+        const postalCode = city.value.replace(/\s+/g, '');
+        if (!/^\d{5}$/.test(postalCode)) return;
+
+        const postalCodeInput = widget.querySelector<HTMLInputElement>(POSTCODE_INPUT);
+        if (!postalCodeInput) return;
+
+        postalCodeInput.value = postalCode;
+        city.value = '';
+
+        const suggestions = widget.querySelector<HTMLElement>(CITY_SUGGESTIONS);
+        if (suggestions) {
+          suggestions.innerHTML = '';
+          suggestions.style.display = 'none';
+        }
+
+        const country = widget.querySelector<HTMLInputElement>(COUNTRY_INPUT)?.value || context.country;
+        jq(widgetSelector).trigger('MR_DoSearch', [postalCode, country]);
+      });
     },
 
     onVisible() {

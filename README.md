@@ -24,7 +24,7 @@ A lightweight JavaScript library to easily add a shopping cart with Stripe integ
 
 ### Via CDN (recommended)
 
-Always load a versioned URL: `lecart@1` follows the 1.x releases, an exact version such as `lecart@1.6.1` never changes.
+Always load a versioned URL: `lecart@1` follows the 1.x releases, an exact version such as `lecart@1.7.0` never changes.
 
 ```html
 <!-- CSS -->
@@ -48,16 +48,16 @@ Or using jsDelivr:
 
 ```html
 <link id="lecart-stylesheet" rel="stylesheet"
-  href="https://unpkg.com/lecart@1.6.1/dist/lecart.css"
+  href="https://unpkg.com/lecart@1.7.0/dist/lecart.css"
   integrity="sha384-..." crossorigin="anonymous">
-<script src="https://unpkg.com/lecart@1.6.1/dist/lecart.min.js"
+<script src="https://unpkg.com/lecart@1.7.0/dist/lecart.min.js"
   integrity="sha384-..." crossorigin="anonymous"></script>
 ```
 
 Compute each hash from the exact file you load:
 
 ```bash
-curl -s https://unpkg.com/lecart@1.6.1/dist/lecart.min.js | openssl dgst -sha384 -binary | openssl base64 -A
+curl -s https://unpkg.com/lecart@1.7.0/dist/lecart.min.js | openssl dgst -sha384 -binary | openssl base64 -A
 ```
 
 URLs without a version (`https://unpkg.com/lecart/dist/...`) follow the latest release as soon as it is published, and jsDelivr may keep serving the previous one for several hours: avoid them on a live shop.
@@ -487,7 +487,7 @@ LeCart.getLanguage(); // 'fr'
 LeCart.checkPaymentSuccess();
 
 // Version of the loaded library
-LeCart.version; // '1.6.1'
+LeCart.version; // '1.7.0'
 ```
 
 `checkPaymentSuccess()` clears the cart and shows the confirmation only when the `cart_id` in the URL matches the checkout started from this browser, so a shared link containing `?payment_success=true` never empties a visitor's cart.
